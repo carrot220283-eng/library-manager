@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>书架管家 · 资源库管理</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23292520'/%3E%3Crect x='8' y='7' width='16' height='18' rx='2' fill='%23f3eee3'/%3E%3Crect x='11' y='10' width='10' height='2' fill='%23292520'/%3E%3Crect x='11' y='14' width='10' height='2' fill='%23a9542f'/%3E%3Crect x='11' y='18' width='6' height='2' fill='%23292520'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header class="top">
+    <div class="brand">
+      <span class="mark">書</span>
+      <div class="brand-text"><b>书架管家</b><small>私人图书资源库</small></div>
+    </div>
+    <label class="search">
+      <svg viewBox="0 0 24 24" width="16" height="16"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+      <input id="q" placeholder="搜索标题、作者、分类…" autocomplete="off">
+      <kbd>/</kbd>
+    </label>
+    <div class="top-right">
+      <div class="quota" id="quota" title="今日获取额度"></div>
+      <button class="btn ghost" id="btn-read" title="登记已读的书（书名 + 作者）">＋ 已读</button>
+      <button class="btn ghost" id="btn-scan" title="扫描本地目录，建立已有资源库">扫描书库</button>
+      <button class="btn primary" id="btn-add">＋ 加书</button>
+      <button class="btn icon" id="btn-settings" title="设置">⚙</button>
+    </div>
+  </header>
+
+  <aside class="side">
+    <nav class="nav" id="nav"></nav>
+    <div class="side-sep"></div>
+    <div class="side-head">分类 <button class="mini" id="btn-cats" title="管理分类">管理</button></div>
+    <div class="tree" id="tree"></div>
+    <div class="side-foot" id="libinfo"></div>
+  </aside>
+
+  <main class="main">
+    <div class="toolbar">
+      <div class="crumb" id="crumb"></div>
+      <div class="spacer"></div>
+      <div class="seg" id="viewseg">
+        <button data-v="list" class="on">列表</button>
+        <button data-v="group">分组</button>
+      </div>
+      <label class="sort">
+        <select id="sort">
+          <option value="added-desc">最新加入</option>
+          <option value="size-desc">体积从大到小</option>
+          <option value="size-asc">体积从小到大</option>
+          <option value="title-asc">标题 A→Z</option>
+          <option value="author-asc">作者 A→Z</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="filterbar" id="filterbar" hidden></div>
+
+    <div class="selbar" id="selbar" hidden>
+      <b id="selcount">已选 0 本</b>
+      <button class="btn sm" id="sel-tag">打标签</button>
+      <button class="btn sm" id="sel-auto">自动分类</button>
+      <button class="btn sm" id="sel-dl">获取所选</button>
+      <button class="btn sm" id="sel-retry">放回待获取</button>
+      <button class="btn sm" id="sel-done">标为已有</button>
+      <button class="btn sm" id="sel-read">标为已读</button>
+      <button class="btn sm" id="sel-missing">标为未找到</button>
+      <button class="btn sm danger" id="sel-del">删除</button>
+      <div class="spacer"></div>
+      <button class="mini" id="sel-clear">取消选择</button>
+    </div>
+
+    <div class="listhead" id="listhead">
+      <label class="cb"><input type="checkbox" id="all"></label>
+      <span class="c-title">书名</span>
+      <span class="c-cat">分类</span>
+      <span class="c-size">体积</span>
+      <span class="c-state">状态</span>
+      <span class="c-act">链接</span>
+    </div>
+    <div class="rows" id="rows"></div>
+    <div class="pager" id="pager"></div>
+  </main>
+
+  <section class="deck" id="deck">
+    <div class="deck-bar" id="deckbar">
+      <span class="dot" id="deckdot"></span>
+      <b id="decktitle">获取台</b>
+      <span class="deck-meta" id="deckmeta"></span>
+      <div class="deck-progress" id="deckprog"></div>
+      <div class="spacer"></div>
+      <button class="btn sm primary" id="deck-run">开始获取</button>
+      <button class="mini" id="deck-stop" hidden>停止</button>
+      <button class="mini" id="deck-toggle">展开</button>
+    </div>
+    <div class="deck-body" id="deckbody">
+      <div class="jobs" id="jobs"></div>
+      <div class="logs" id="logs"></div>
+    </div>
+  </section>
+</div>
+
+<!-- 加书 -->
+<dialog id="dlg-add" class="dlg wide">
+  <form method="dialog" class="dlg-head"><h3>加入资源库</h3><button class="x" value="close">×</button></form>
+  <div class="tabs pad" id="addtabs">
+    <button data-t="search" class="on">搜索书籍</button>
+    <button data-t="titles">书名列表</button>
+    <button data-t="list">书单链接</button>
+    <button data-t="url">书籍链接</button>
+  </div>
+  <div class="dlg-body">
+    <section data-pane="search">
+      <div class="rowline">
+        <input id="sq" placeholder="输入书名 / 作者 / ISBN，回车搜索">
+        <button class="btn primary" id="btn-search">搜索</button>
+      </div>
+      <div class="hint">搜索结果会显示「本地已有」标记；勾选后一次性加入。</div>
+      <div class="results" id="results"></div>
+    </section>
+    <section data-pane="titles" hidden>
+      <div class="hint">每行一个书名，系统会逐本搜索并按相似度自动选择最佳结果（低于 72% 会跳过）。</div>
+      <textarea id="titles" rows="10" placeholder="The Cardician&#10;Strong Magic&#10;Mnemonica"></textarea>
+      <div class="rowline end"><button class="btn primary" id="btn-titles">开始批量加入</button></div>
+    </section>
+    <section data-pane="list" hidden>
+      <div class="hint">粘贴 Z-Library 书单页链接（含 /booklist/ 或 /list/），会用浏览器逐本解析。</div>
+      <div class="rowline">
+        <input id="listurl" placeholder="https://zlib.bz/booklist/…">
+        <button class="btn primary" id="btn-list">解析并加入</button>
+      </div>
+    </section>
+    <section data-pane="url" hidden>
+      <div class="hint">粘贴单本书的链接，按 id 精确反查。</div>
+      <div class="rowline">
+        <input id="bookurl" placeholder="https://zlib.bz/book/1234567/abcdef/…">
+        <button class="btn primary" id="btn-url">反查</button>
+      </div>
+      <div class="results" id="urlresults"></div>
+    </section>
+    <div class="catpick">
+      <span class="lbl">加入时打上分类</span>
+      <div id="addcats" class="chips"></div>
+    </div>
+  </div>
+  <div class="dlg-foot">
+    <span id="addmsg" class="msg"></span>
+    <div class="spacer"></div>
+    <button class="btn" id="btn-add-selected">加入勾选的 <b id="addcount">0</b> 本</button>
+  </div>
+</dialog>
+
+<!-- 打标签 -->
+<dialog id="dlg-tag" class="dlg">
+  <form method="dialog" class="dlg-head"><h3>打标签</h3><button class="x" value="close">×</button></form>
+  <div class="dlg-body">
+    <div class="rowline">
+      <span class="lbl">模式</span>
+      <label class="radio"><input type="radio" name="tagmode" value="add" checked>追加</label>
+      <label class="radio"><input type="radio" name="tagmode" value="remove">移除</label>
+      <label class="radio"><input type="radio" name="tagmode" value="set">覆盖</label>
+    </div>
+    <div id="tagcats" class="chips tall"></div>
+    <div class="rowline">
+      <input id="newtag" placeholder="新建分类，如 人物/Tommy Wonder">
+      <button class="btn" id="btn-newtag">添加</button>
+    </div>
+  </div>
+  <div class="dlg-foot"><span class="hint">对 <b id="tagcount">0</b> 本生效</span>
+    <div class="spacer"></div><button class="btn primary" id="btn-tag-ok">应用</button></div>
+</dialog>
+
+<!-- 设置 -->
+<dialog id="dlg-set" class="dlg">
+  <form method="dialog" class="dlg-head"><h3>设置</h3><button class="x" value="close">×</button></form>
+  <div class="dlg-body">
+    <label class="field"><span>下载目录</span>
+      <input id="set-dir" placeholder="E:\下载\Z-Library 下载">
+      <small>新下载按分类放进子文件夹（如 领域/纸牌/）。</small></label>
+    <label class="field"><span>已有资源库目录（每行一个）</span>
+      <textarea id="set-libs" rows="3" placeholder="留空 = 下载目录及其上一级"></textarea>
+      <small>扫描这些目录里的 PDF/EPUB，用来判断「本地已有」。</small></label>
+    <div class="rowline">
+      <label class="field short"><span>并发下载数</span><input id="set-workers" type="number" min="1" max="8" step="1"></label>
+      <label class="field short"><span>站点域名</span><input id="set-domain"></label>
+    </div>
+    <div class="checks">
+      <label><input type="checkbox" id="set-skip"> 已有的书默认跳过</label>
+      <label><input type="checkbox" id="set-validate"> 下载后校验 PDF 页数</label>
+      <label><input type="checkbox" id="set-organize"> 新文件按分类建子文件夹</label>
+    </div>
+    <div class="rowline end">
+      <button class="btn" id="btn-export-links">导出下载链接 CSV</button>
+      <button class="btn" id="btn-export-list">导出资源库 CSV</button>
+    </div>
+  </div>
+  <div class="dlg-foot"><span class="msg" id="setmsg"></span><div class="spacer"></div>
+    <button class="btn primary" id="btn-save-set">保存</button></div>
+</dialog>
+
+<!-- 分类管理 -->
+<dialog id="dlg-cats" class="dlg wide">
+  <form method="dialog" class="dlg-head"><h3>分类管理</h3><button class="x" value="close">×</button></form>
+  <div class="dlg-body">
+    <div class="hint">分类格式为「组/类」，会用于筛选、打标签和下载子目录。删掉分类不会删书。</div>
+    <div id="catman" class="catman"></div>
+    <div class="rowline">
+      <input id="newgroup" placeholder="新组名，如 主题">
+      <button class="btn" id="btn-newgroup">加组</button>
+    </div>
+  </div>
+  <div class="dlg-foot"><span class="msg" id="catmsg"></span><div class="spacer"></div>
+    <button class="btn primary" id="btn-cats-save">保存分类</button></div>
+</dialog>
+
+<!-- 登记已读 -->
+<dialog id="dlg-read" class="dlg">
+  <form method="dialog" class="dlg-head"><h3>登记已读</h3><button class="x" value="close">×</button></form>
+  <div class="dlg-body">
+    <div class="hint">书名和作者是查重依据，两栏都必填；已读过的书不会再次进入获取队列。</div>
+    <div class="rowline">
+      <input id="read-title" placeholder="书名（必填）">
+      <input id="read-author" placeholder="作者（必填）">
+    </div>
+    <div class="rowline">
+      <input id="read-year" placeholder="年份（可选）">
+      <input id="read-note" placeholder="备注（可选）">
+      <button class="btn primary" id="btn-read-one">加入已读</button>
+    </div>
+    <div class="side-sep"></div>
+    <div class="hint">批量导入：每行「书名 | 作者 | 年份(可选)」，也可以直接粘 CSV（书名,作者）。</div>
+    <textarea id="read-lines" rows="7" placeholder="Marlo in Spades | Ed Marlo&#10;The Cardician | Edward Marlo | 1963"></textarea>
+    <div class="rowline">
+      <input type="file" id="read-file" accept=".csv,.txt,.tsv">
+      <div class="spacer"></div>
+      <button class="btn primary" id="btn-read-import">导入这些行</button>
+    </div>
+    <div class="msg" id="readmsg"></div>
+  </div>
+</dialog>
+
+<!-- 编辑条目信息 -->
+<dialog id="dlg-edit" class="dlg">
+  <form method="dialog" class="dlg-head"><h3>编辑信息</h3><button class="x" value="close">×</button></form>
+  <div class="dlg-body">
+    <div class="hint">书名和作者是查重的关键信息，改完会自动保存。</div>
+    <label class="field"><span>书名</span><input id="edit-title"></label>
+    <label class="field"><span>作者</span><input id="edit-author"></label>
+    <div class="rowline">
+      <label class="field short"><span>年份</span><input id="edit-year"></label>
+      <label class="field"><span>备注</span><input id="edit-note"></label>
+    </div>
+  </div>
+  <div class="dlg-foot"><span class="msg" id="editmsg"></span><div class="spacer"></div>
+    <button class="btn primary" id="btn-edit-save">保存</button></div>
+</dialog>
+
+<!-- 详情抽屉 -->
+<aside class="drawer" id="drawer" hidden>
+  <div class="drawer-head">
+    <span class="kicker">条目详情</span>
+    <button class="x" id="drawer-x">×</button>
+  </div>
+  <div class="drawer-body" id="drawer-body"></div>
+</aside>
+
+<div class="toast" id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>

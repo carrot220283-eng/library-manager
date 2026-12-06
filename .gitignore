@@ -1,0 +1,12 @@
+# 数据与运行产物（含个人书单，不入库）
+zlib-manager/data/
+zlib-manager/logs/
+
+# 个人交接文档（含本机路径与账号额度）
+zlib-manager/会话交接.md
+
+# 工具与缓存
+.tools/
+__pycache__/
+*.pyc
+*.log
